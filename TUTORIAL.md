@@ -142,19 +142,21 @@ ProjectA/
     ├── knowledge/               ← 项目知识（长期有效）
     │   ├── conventions.md       ← 约定：命名 / 唯一实现 / 禁止项
     │   ├── backend.md           ← 接口 / 数据 / 鉴权契约（用不到就删）
-    │   ├── deploy.md            ← 部署 / 回滚 / 恢复（用不到就删）
+    │   ├── deploy.md            ← 部署 / 回滚 / 恢复（仅 -WithDeploy 生成）
     │   ├── pitfalls.md          ← 踩过的坑（现象 → 根因 → 对策）
     │   ├── verify.md            ← 怎么验证（按改动面选命令）
-    │   └── log.md               ← 历史流水（只追溯时读）
+    │   ├── log.md               ← 历史索引 + 当前期（只追溯时读）
+    │   └── log/                 ← 可选：历史分片（超过 200 行再建）
     └── status/
-        └── ops.md               ← 此刻做到哪了（会过期，闭环后当天删）
+        ├── ops.md               ← 此刻做到哪了（会过期，闭环后当天删）
+        └── <task>.md            ← 可选：多个在途任务各一份
 ```
 
 搭完之后要做的四件事：
 
 1. **填 `AGENTS.md` 的两节**：「1. 结构与启动」和「2. 高频铁律」。其余留空 —— 它会在使用中长出来。
-2. **删掉用不到的子文件**。没有服务端就删 `backend.md`，不上线就删 `deploy.md`；
-   删文件的同时**把 `AGENTS.md` 索引表里那一行也删掉**（否则入口指向不存在的文件）。
+2. **删掉用不到的子文件**。没有服务端就删 `backend.md`；`deploy.md` 默认不生成，要部署 / 回滚记忆时
+   加 `-WithDeploy` 再跑一次。删文件的同时**把 `AGENTS.md` 索引表里那一行也删掉**（否则入口指向不存在的文件）。
 3. **重载窗口**，然后问 agent「你加载到了哪些规则文件」确认生效。
 4. **决定 `.gitignore` 的改动要不要提交** —— 脚本不会替你 `git add`。
 
@@ -293,7 +295,7 @@ graph LR
 每 1~2 周，或者觉得某个文件读起来太累时，**先跑机械体检，再让 agent 整理**：
 
 ```powershell
-# 只读体检：索引一对一 / 入口行数 / 非 BMP / 悬空锚点 / 忽略规则 / 仓库级 Skill 入库状态
+# 只读体检：索引 / 入口行数 / 非 BMP / 悬空锚点 / 重复内容 / 体量与分片 / 忽略规则 / 骨架版本
 pwsh -File <kit路径>\check-memory.ps1 -Path .
 pwsh -File <kit路径>\check-memory.ps1 -Path . -Backup    # 先落一份快照，再体检
 ```
@@ -305,7 +307,22 @@ pwsh -File <kit路径>\check-memory.ps1 -Path . -Backup    # 先落一份快照�
 它会按「删 / 压 / 并 / 升 / 迁」给每条定去向。**整理前先备份** —— 用上面的 `-Backup`，
 或让它把文件复制一份带日期的。
 
-### 4.5 让它自己长大（最重要的一条）
+### 4.5 记忆变大了：按时间 / 阶段拆
+
+先看 `check-memory` 的 ⑭ / ⑮：
+
+```powershell
+pwsh -File <kit路径>\check-memory.ps1 -Path .
+```
+
+- **`log.md` > 200 行 / 32 KB**：把最旧一期搬到 `knowledge/log/YYYY-MM.md`（时间轴）或
+  `knowledge/log/phase-<n>-<slug>.md`（阶段轴），在 `log.md` 的「## 分片索引」加一行，原处删掉。
+- **规则文件 > 150 行**：把一个内聚主题搬到 `knowledge/<stem>/<topic>.md`，原文件只留索引。
+- **`status/ops.md` > 80 行**：按在途任务拆 `status/<task>.md`（每份 ≤80 行）；闭环的搬 log 后删除。
+- **一条铁律**：分片只在入口文件的「## 分片索引」登记，**不要写进 `AGENTS.md`**；
+  agent 先读索引，再只读**一个**分片。
+
+### 4.6 让它自己长大（最重要的一条）
 
 不要一开始就想着「把规则写全」—— 那只会写出一堆没人看的大文件。
 正确姿势是：**干活时顺手记，用着用着自然分层**。
@@ -457,6 +474,17 @@ git check-ignore -v .agents/memory/status/ops.md   # 确认新位置被忽略
 移动完把 `AGENTS.md` 里的路径核对一遍（它本来写的就是 `.agents/memory/...`，所以应该正好对上）。
 如果旧的 `knowledge/`、`status/` 已经被 git 跟踪，还要 `git rm -r --cached knowledge status` 停掉跟踪。
 
+### Q12 记忆文件越来越大，agent 一次读不完怎么办？
+
+先跑 `check-memory.ps1`，看 ⑭（体量）与 ⑮（分片索引）。按「一个轴」拆：
+
+- **历史太多** → `log.md` 按时间（`YYYY-MM.md`）或项目阶段（`phase-<n>-<slug>.md`）分片。
+- **规则太多** → `conventions` / `backend` / `verify` / `pitfalls` 按内聚主题拆到 `<stem>/<topic>.md`。
+- **status 太多** → 按在途任务拆 `status/<task>.md`；闭环的搬 log，删除 status 文件。
+
+拆完必须做两件事：入口文件的「## 分片索引」加一行；agent 读取时**先读索引，再只读一个分片**。
+不要把所有分片合并回入口，否则下一次又超限。细节见 `README.md` 的「记忆变大了怎么拆」。
+
 ---
 
 ## 6. 排错速查
@@ -481,10 +509,15 @@ git check-ignore -v .agents/memory/status/ops.md   # 确认新位置被忽略
 | `check-memory` 报 status「更像日志而不是此刻」（④）              | status 被当成日志用（体量大 / 多个日期 / 一堆 ✅）           | 明细搬 `knowledge/log.md`，status 只留「此刻 + 待办」；确实需要长就用 `memory-check: max-status-lines=N` |
 | `check-memory` 报「行号引用」（⑤）                              | 记忆里写了 `文件.md:123`                                    | 改成「文件 + 小节标题」或 `§编号`（行号一改就漂）              |
 | `check-memory` 报「引用路径不存在」（⑤ 路径）                    | 当前规则里写了已删的代码路径（已删页面 / 组件 / 脚本）      | 删掉该路径；历史写进 `log.md`（⑤ 跳过它）；确需保留的历史行标 `[已失效]` |
-| `check-memory` 报「写进了变更史」（⑩）                          | `knowledge/` 里堆了日期 / 提交号                            | 只留当前规则，演进与提交号搬 `knowledge/log.md`；确需放宽用 `memory-check: max-dates|max-hashes=N`（`-Strict` 下仍算失败） |
-| `check-memory` 报「像待办」（⑪）                                | `knowledge/` 里写了「待确认 / 仍待 / TODO」                 | 会过期的内容归 `status/` 或项目文档；结论写成规则              |
+| `check-memory` 报「写进了变更史」（⑩）                          | `knowledge/` 里堆了日期 / 提交号 / 轮次批次 / 「已修」      | 只留当前规则，演进与提交号搬 `knowledge/log.md`；确需放宽用 `memory-check: max-dates|max-hashes|max-history-words=N`（`-Strict` 下仍算失败） |
+| `check-memory` 报「像待办 / 已闭环小节」（⑪）                   | `knowledge/` 里写了「待确认 / 仍待 / TODO」或 `## 已闭环`   | 会过期的内容归 `status/` 或项目文档；已完成明细搬 `log.md`      |
 | `check-memory` 报「空壳子文件 / 空小节」（⑫）                   | 建了没用的子文件，或删内容后留下空标题                      | 删文件 + 删索引行；空小节删掉或补一条真实内容                  |
-| `init-memory` 提示「骨架版本不同 / 没有版本标记」               | 模板升级了，或骨架是早期版本                                | 按 `CHANGELOG.md` 的「骨架」节 → **迁移动作**做（脚本不自动改记忆） |
+| `check-memory` 报「体量过大」（⑭）                              | 单文件超过软上限（knowledge 150 / log 200 / 分片 300 行）   | 按 `README.md`「记忆变大了怎么拆」按时间 / 阶段 / 主题分片；确需放宽用 `memory-check: max-knowledge-lines|max-log-lines=N` |
+| `check-memory` 报「分片索引」不一致（⑮）                        | 分片文件没写进入口文件的「## 分片索引」，或索引指向不存在的分片 | 索引与 `knowledge/<stem>/` 一对一；分片不进 AGENTS 索引表      |
+| `check-memory` 报「重复内容」（⑯）                              | 同一文件里长行 / `##` 小节重复（常见于追加式编辑）           | 合并成一处写最终态；历史搬 `log.md`，不要保留两份              |
+| `check-memory` 报 AGENTS「多余的 `-->`」或「`<!--` 未闭合」（②） | 注释块被手工改坏                                            | 删掉多余 `-->`；未闭合会吞掉正文，先补 `-->`                    |
+| `check-memory` 报「骨架版本不同 / 没有标记」（⑰）               | 模板升级了，或骨架是早期版本                                | 按 `CHANGELOG.md` 的「骨架」节 → **迁移动作**做（脚本不自动改记忆） |
+| `init-memory` 提示「骨架版本不同 / 没有版本标记」               | 模板升级了，或骨架是早期版本                                | 同上：按 `CHANGELOG.md` 的「骨架」节做迁移动作（脚本不自动改记忆） |
 | `AGENTS.md`、`.agents/` 出现在 `git status` 里                  | 忽略规则没写 / 写在别处（`-IgnoreTarget none`、或换机器后）  | 跑 `init-memory.ps1` 补规则，或 `check-memory.ps1` 看第 ⑥ 项     |
 
 > ⚠️ **工作区根必须是仓库根**：`AGENTS.md` 只在「VS Code 打开的目录」这一层被自动加载。

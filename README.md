@@ -52,10 +52,15 @@ pwsh -File <kit路径>/init-memory.ps1 -Path D:\code\MyApp -Project MyApp
     │   ├── deploy.md                # 部署 / 发布 / 恢复（按需）
     │   ├── pitfalls.md              # 环境与工具坑
     │   ├── verify.md                # 可复用验证手段
-    │   └── log.md                   # 历史流水（详细版）
+    │   ├── log.md                   # 历史索引 + 当前期
+    │   └── log/                     # 可选：历史分片（按时间 / 阶段）
     └── status/
-        └── ops.md                   # ② 个人状态（会过期，闭环后当天删）
+        ├── ops.md                   # ② 当前任务
+        └── <task>.md                # 可选：多个在途任务各一份
 ```
+
+`log/` 与 `status/<task>.md` 都是**按需创建**：内容超过软上限时，`check-memory.ps1` 会提示按
+时间 / 阶段 / 主题拆分（见下面「记忆变大了怎么拆」）。
 
 这是**默认集合，不是必须全有**：`backend.md` / `deploy.md` 各自对应一个业务前提
 （有服务端或数据层 / 要上线），不满足就删掉文件与 `AGENTS.md` 索引表里的对应行 ——
@@ -100,6 +105,44 @@ pwsh -File <kit路径>/init-memory.ps1 -Path D:\code\MyApp -Project MyApp
 ```
 
 ---
+
+## 记忆变大了怎么拆（时间轴 / 阶段轴 / 主题轴）
+
+记忆的价值在「下次找得到」，不在「一次读得多」。给 agent 的读取预算：
+
+| 场景 | 读什么 | 上限 |
+| :--- | :--- | :--- |
+| 每轮自动加载 | `AGENTS.md` | 100 行 |
+| 定位下一步 | `status/*.md`（每个在途任务一份） | 80 行 |
+| 查历史 | `log.md` 的「## 分片索引」+ **一个**分片 | 索引 40 行 + 分片 300 行 |
+| 查规则 | 一个 `knowledge` 入口或一个主题分片 | 150 行 |
+
+软上限与拆分方向：
+
+| 文件 | 软上限 | 触发后 | 索引在哪 |
+| :--- | :--- | :--- | :--- |
+| `knowledge/log.md` | 200 行 / 32 KB | 最旧一期 → `knowledge/log/YYYY-MM.md`（时间轴）或 `phase-<n>-<slug>.md`（阶段轴） | `log.md` 的「## 分片索引」 |
+| `conventions` / `backend` / `verify` / `pitfalls` | 150 行 | 一个内聚主题 → `knowledge/<stem>/<topic>.md` | 原文件的「## 分片索引」 |
+| `knowledge/log/*.md` | 300 行 | 改用季度 / 更细的阶段 | 同上 |
+| `status/*.md` | 80 行 | 按在途任务拆 `status/<task>.md`；闭环的搬 log | `AGENTS.md` 的 status 表 |
+
+> 规则文件（conventions / backend / verify / pitfalls）**不要按时间拆**：同一条规则出现多份，
+> agent 不知道哪份有效。规则只保留当前态；历史与演进进 `log.md`，再由 `log` 按时间 / 阶段分片。
+
+三条硬规则：
+
+1. **一次只选一个轴**：历史用时间轴或阶段轴，不要混着用。在 `AGENTS.md` 里声明：
+   ```markdown
+   <!-- memory-shard: log=time -->
+   <!-- 或：memory-shard: log=phase -->
+   ```
+2. **搬家不是复制**：内容搬进分片后，入口原处删掉，只在「分片索引」留一行。
+3. **分片不进 `AGENTS.md` 索引表**：AGENTS 只列入口文件；分片由入口文件的「分片索引」负责。
+   agent 先读索引，再只读一个分片，**禁止一次读全部分片**。
+4. **索引用 Markdown 表格**：`check-memory` 的第 ⑮ 项只认表行；说明文字里提到的分片路径不算「已登记」。
+
+`status/` 不按时间分片：它只写「此刻」。一个在途任务一份 `status/<task>.md`；任务闭环就把明细
+搬进 `knowledge/log/<period>.md` 并删掉该 status 文件，**不要建 `## 已完成 / ## 已闭环` 小节**。
 
 ## 为什么这样放能被两个 agent 读到
 
@@ -196,10 +239,13 @@ pwsh -File <kit路径>/check-memory.ps1 -Strict                 # 有警告也�
 
 | 组 | 检查 |
 | :--- | :--- |
-| 结构与体量 | ① 索引表 ↔ `knowledge/` · `status/` 一对一；② `AGENTS.md` 行数上限 |
-| 内容卫生 | ③ 非 BMP 字符；④ `status/` 新鲜度与形态（过期 / `状态: 已闭环` / 「更像日志」，命中时打印该搬去 `log.md` 的段落）；⑩ `knowledge/` 变更史密度（日期 > 6 / 非豁免哈希 > 3）；⑪ `knowledge/` 待办（只认标题 / bullet 行首）；⑫ 空壳子文件 / 空小节（跳过 `log.md`、`status/`、`memory-template/`） |
-| 引用 | ⑤ 悬空引用（**文件 + 小节锚点，不看行号**；只查反引号内；`文件:行` 报 WARN；行内 `[已失效]` 按标注处理）＋**仓库路径存在性**（两级基址：仓库根 → `src/`；跳过 `log.md` / 占位符 / 否定语境） |
+| 结构与体量 | ① 索引表 ↔ `knowledge/` · `status/` 一对一（只校验入口文件）；② `AGENTS.md` 行数上限 + **注释块完整性**（未闭合 FAIL / 多余 `-->` WARN）；⑭ **体量与分片触发**（knowledge 150 行 / log 200 行 / 分片 300 行）；⑮ **分片索引一致性**；⑰ **骨架版本** |
+| 内容卫生 | ③ 非 BMP 字符；④ `status/` 新鲜度与形态（**未来日期不计** / `状态: 已闭环` / `## 已完成` 小节 / 「更像日志」）；⑩ `knowledge/` 变更史密度（日期 > 6 / 非豁免哈希 > 3 / 轮次批次措辞 > 6；`pitfalls` 只计措辞）；⑪ `knowledge/` 待办与 `## 已闭环` 小节；⑫ 空壳子文件 / 空小节；⑯ **重复内容**（≥40 字重复行 / 同名 `##` 小节） |
+| 引用 | ⑤ 悬空引用（**文件 + 小节锚点，不看行号**；只查反引号内；`文件:行` 报 WARN；行内 `[已失效]` 按标注处理）＋**仓库路径存在性**（两级基址：仓库根 → `src/`；可用 `memory-check: path-prefixes=...` 追加前缀） |
 | 环境与入库 | ⑥ 忽略规则（过宽 / 记忆与入口是否真被忽略）；⑦ 仓库级 Skill 入库状态；⑧ `-Backup` 快照；⑨ 入库文件不得引用本机专属目录（在 kit 自身仓库里跳过）；⑬ 备份时效（**默认关闭**，`-BackupMaxAgeDays N` 才检查） |
+
+> 检查项从 13 扩到 **17**（v1.2.0）。⑭ / ⑮ 是「按时间 / 阶段 / 主题分片」的执行器；
+> 具体清单仍以脚本头部注释为准。
 
 退出码：`0` 无错误 / `1` 有错误（`-Strict` 时警告也算）/ `2` 没找到记忆骨架。
 `-Strict` 下另外两条也算失败：**存在 `memory-check:` 门槛覆盖**、**骨架版本落后于模板**。
@@ -215,10 +261,18 @@ pwsh -File <kit路径>/check-memory.ps1 -Strict                 # 有警告也�
      status 只在发版前更新，14 天更贴近实际节奏 -->
 <!-- memory-check: max-status-lines=120
      status 天然偏长（运维台账），120 行是这台机器实测的合理线 -->
+<!-- memory-check: max-knowledge-lines=200
+     conventions 需要保留完整令牌表，200 行是实测合理线 -->
+<!-- memory-check: max-log-lines=300
+     log 按季度分片，300 行是单季上限 -->
+<!-- memory-check: max-history-words=8
+     pitfalls 需要保留少量「哪一版工具实测」的时间边界 -->
 <!-- memory-check: max-dates=8
      conventions 需要保留少量时间边界（合同 / 版本节点），8 个是实测合理线 -->
 <!-- memory-check: max-hashes=5
      backend 契约变更需保留「已被 <提交> 取代」的留痕，5 个是实测合理线 -->
+<!-- memory-check: path-prefixes=assets/,myblog-express/,myblog-vue/
+     这些前缀下都是真实代码路径，需要检查存在性 -->
 ```
 （`max-status-lines=0` = 关闭 status 的形态检查。）
 
@@ -253,8 +307,10 @@ pwsh -File <kit路径>/check-memory.ps1 -Strict                 # 有警告也�
 
 - **依赖 `AGENTS.md` 被 agent 读到**：如果你用的 agent 不认这个文件，改用其原生规则位置
   （Cline 的 `.clinerules/`、Copilot 的 `.github/copilot-instructions.md`），骨架结构照旧可用。
-- **没有自动清理**：`status/` 的回收靠纪律（闭环后当天删），没有工具强制。
-  `memory-hygiene` Skill 里有一张「五种腐烂方式」自查表用来定期体检。
+- **没有自动清理 / 自动分片**：`status/` 的回收、`log.md` 的分片都靠纪律；`check-memory` 只提示
+  ⑭ / ⑮，**不会替你搬文件**。`memory-hygiene` Skill 里有「五种腐烂方式」与「六、分片」两节用于定期体检。
+- **分片靠索引可发现**：分片文件不进 `AGENTS.md` 索引表，只进入口文件的「## 分片索引」；
+  agent 必须先读索引，再只读一个分片。索引漏写会被 ⑮ 抓出来。
 - **三个脚本都是 PowerShell（Windows 优先）**：`init-memory.ps1` / `install.ps1` / `check-memory.ps1`。
   脚本自身带 UTF-8 BOM，所以 **PowerShell 7（`pwsh`）与 Windows PowerShell 5.1（`powershell`）都能跑**；
   它们**写出来**的内容文件（记忆 / 骨架）一律是**无 BOM** 的 UTF-8。
@@ -266,6 +322,6 @@ pwsh -File <kit路径>/check-memory.ps1 -Strict                 # 有警告也�
   规则会串。建议一次只开一个项目，或在各自 `AGENTS.md` 顶部注明适用范围。
 - **中文为主**：模板与 Skill 用中文书写。骨架结构本身与语言无关。
 - **骨架版本与升级**：骨架版本写在 `memory-template/AGENTS.md` 首行的机器可读标记里
-  （`<!-- memory-skeleton: v1.1 -->`），仓库级变更见 [`CHANGELOG.md`](CHANGELOG.md)
-  ——**每个骨架版本都带「迁移动作」**。`init-memory.ps1`（跑的时候）与 `check-memory.ps1`（每次体检）
-  都会提示「目标骨架 vs 当前模板」的版本差，并指向迁移动作 —— **是否合并由你决定，脚本不自动改记忆**。
+  （`<!-- memory-skeleton: v1.3 -->`），仓库级变更见 [`CHANGELOG.md`](CHANGELOG.md)
+  ——**每个骨架版本都带「迁移动作」**。`init-memory.ps1`（跑的时候）与 `check-memory.ps1` 的第 ⑰ 项
+  （每次体检）都会提示「目标骨架 vs 当前模板」的版本差，并指向迁移动作 —— **是否合并由你决定，脚本不自动改记忆**。

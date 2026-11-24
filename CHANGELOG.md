@@ -1,8 +1,63 @@
 # CHANGELOG
 
 版本节奏：**骨架（`memory-template/`）单独记版本** —— 骨架版本写在 `memory-template/AGENTS.md` 首行的
-机器可读标记里（`<!-- memory-skeleton: v1.1 -->`）；初始化到项目后，`init-memory.ps1` 与
-`check-memory.ps1` 会提示「目标骨架 vs 当前模板」的版本差，是否合并由你决定（脚本不自动改记忆）。
+机器可读标记里（`<!-- memory-skeleton: v1.3 -->`）；初始化到项目后，`init-memory.ps1` 与
+`check-memory.ps1` 的第 ⑰ 项会提示「目标骨架 vs 当前模板」的版本差，是否合并由你决定（脚本不自动改记忆）。
+
+## [1.2.0] - 2026-11-24
+
+### 新增（`check-memory.ps1`，13 项 → 17 项）
+
+- **⑭ 体量与分片触发**：knowledge 入口 > 150 行 / 32 KB、`log.md` > 200 行 / 32 KB、分片 > 300 行 → WARN，
+  并提示按时间 / 阶段 / 主题拆分。覆盖：`max-knowledge-lines` / `max-log-lines` / `max-shard-lines`。
+- **⑮ 分片索引一致性**：入口文件的「## 分片索引」↔ `knowledge/<stem>/` 文件一对一（**只认表格行**）；
+  `log` 分片命名必须符合 `memory-shard: log=time|phase`（`YYYY-MM.md` / `phase-<n>-<slug>.md`）。
+- **⑯ 重复内容**：同文件 ≥40 字非空行重复、或同名 `##` 小节重复 → WARN（每文件一条，列前 3 例）；
+  跳过 `log.md` 与 `log/` 分片。
+- **⑰ 骨架版本**：目标无 `memory-skeleton` 标记 / 落后于模板 → WARN（`-Strict` 下仍算失败）。
+
+### 变更（`check-memory.ps1`）
+
+- **② 增加注释块完整性**：`<!--` 未闭合 → FAIL（会吞掉后续正文）；多余 `-->` → WARN；跳过 fenced code。
+- **④ 修正 status 新鲜度**：**未来日期不再当作更新时间**（证书到期 / 计划日期曾把过期检查骗成 OK）；
+  形态检查增加「`## 已完成 / ## 已闭环` 小节」信号。
+- **⑤ 路径前缀可配置**：新增 `memory-check: path-prefixes=assets/,myblog-express/`；默认前缀增加 `assets/`、`lib/`。
+- **⑩ 变更史密度扩展**：日期 / 哈希之外，增加 `第N轮 / 批N / 已修 / 已对齐 / 原先 / 曾经 / 已收口` 计数；
+  `pitfalls.md` 只计措辞、不计日期与哈希。覆盖：`max-history-words`。
+- **⑪ 增加「已闭环 / 已完成」小节**：knowledge 里出现这类小节且有内容 → WARN「明细进 log.md」。
+- **① 索引只校验入口文件**：`log/2026-09.md` 这类分片引用不再被当成 AGENTS 索引声明（交给 ⑮）。
+- 新增参数：`-MaxKnowledgeLines` / `-MaxLogLines` / `-MaxShardLines` / `-MaxHistoryWords`。
+
+### 骨架（`memory-template/`）
+
+- **v1.3**
+  - `AGENTS.md`：首行标记改 v1.3；新增 `<!-- memory-shard: log=time -->` 与「按时间 / 阶段 / 主题分片」说明；
+    `log.md` 索引行改为「先读分片索引，再读一个分片」；status 明确「不建已完成小节 / 可按任务拆」。
+  - `knowledge/log.md`：新增「## 分片索引」表 + 「## 当前期」，写明 200 行 / 32 KB 的归档触发。
+  - `status/ops.md`：新增「阶段关闭 → 明细搬 `knowledge/log/<period>.md`」「多任务拆 `ops-<task>.md`」。
+  - 四个规则文件头部补「超过 150 行 → 按主题拆到 `<stem>/`」。
+  - **迁移动作（v1.2 → v1.3）**：
+    1. `AGENTS.md` 首行标记改 v1.3；加 `<!-- memory-shard: log=time -->`（或 `phase`）与分片说明。
+    2. `knowledge/log.md` 加「## 分片索引」表（可为空）。
+    3. `log.md` > 200 行：最旧一期搬 `knowledge/log/<period>.md`，索引表加一行，原处删掉。
+    4. `status/ops.md` 删 `## 已完成 / ## 已闭环` 小节，明细搬 log；多任务拆 `status/<task>.md`。
+    5. 跑 `check-memory.ps1`：⑭⑮⑯⑰ 可能第一次报 WARN，按提示清理即可。
+
+### 升级提示
+
+- **升级后老项目可能新增 WARN**（全是新增项，不改既有 FAIL 语义）：大文件会命中 ⑭⑮，追加式编辑会命中 ⑯，
+  `knowledge/` 里的轮次/批次会命中 ⑩，`## 已闭环` 会命中 ⑪，旧骨架会命中 ⑰。
+- **status 新鲜度可能变严**：以前被未来日期（证书到期等）掩盖的过期 status，现在会如实报 WARN。
+- `-Strict` 下骨架版本落后仍算失败；升级后请按「骨架迁移动作」逐项合并。
+
+### 文档
+
+- `README.md`：新增「记忆变大了怎么拆」（读取预算 / 软上限 / 三条硬规则）；检查表 13 → 17；
+  门槛示例补 `max-knowledge-lines` / `max-log-lines` / `max-history-words` / `path-prefixes`。
+- `TUTORIAL.md`：骨架树补 `log/`、`deploy.md` 标明 `-WithDeploy`；4.5 分片步骤；FAQ Q12；排错 +7 行。
+- `skills/memory-hygiene/SKILL.md`：新增「六、分片」（轴 / 软上限 / 流程 / 读取纪律）；检查速览同步 17 项。
+- `init-memory.ps1`：完成后的「下一步」多一条「记忆变大后按 log.md 的分片索引拆」。
+- 夹具：`good` 0/0/17；`bad` 8/16/5；新增 `big`（0/3/15，只测 ⑭⑮）。
 
 ## [1.1.4] - 2026-10-20
 
