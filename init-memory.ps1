@@ -340,3 +340,4 @@ Write-Host '  1. 填 AGENTS.md 的「结构与启动」「高频铁律」两节�
 Write-Host '  2. 重载 VS Code 窗口（Developer: Reload Window），让两个 agent 发现 AGENTS.md。'
 Write-Host '  3. 确认 Cline 能读到：新开会话问「你加载到了哪些规则文件」。'
 Write-Host '     若读不到，检查 Cline 的本机忽略规则文件 .clineignore 是否排除了 AGENTS.md（本脚本不创建它）。'
+Write-Host '  4. 记忆变大后按 log.md 的「分片索引」拆（见 README「记忆变大了怎么拆」）。'
